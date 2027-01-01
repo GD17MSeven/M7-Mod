@@ -77,9 +77,6 @@ class $modify(M7GameManager, GameManager) {
         return GameManager::isColorUnlocked(id, type);
     }
 };
-        return GameManager::isColorUnlocked(id, type);
-    }
-};
 
 class $modify(M7PlayLayer, PlayLayer) {
     struct Fields {
@@ -256,9 +253,9 @@ class $modify(M7PlayLayer, PlayLayer) {
             if (m7Get("lbl_progress")) lines.push_back(fmt::format("Progress: {:.2f}%", pct));
             if (m7Get("lbl_time")) lines.push_back(fmt::format("Time: {:.1f}s", g_rt.timeElapsed));
             if (m7Get("lbl_clock")) {
-std::time_t t = std::time(nullptr);
-char buf[32];
-std::strftime(buf, sizeof(buf), "%H:%M:%S", std::localtime(&t));
+                std::time_t t = std::time(nullptr);
+                char buf[32];
+                std::strftime(buf, sizeof(buf), "%H:%M:%S", std::localtime(&t));
 lines.push_back(fmt::format("Clock: {}", buf));
 }
 if (m7Get("lbl_speed")) lines.push_back(fmt::format("Speed: {:.2f}x", m7Speed()));
