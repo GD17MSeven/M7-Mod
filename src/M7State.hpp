@@ -1,332 +1,326 @@
+#pragma once
 #include "M7State.hpp"
-#include "M7Menu.hpp"
-#include <Geode/loader/SettingV3.hpp>
-#include <Geode/modify/MenuLayer.hpp>
-#include <Geode/modify/PauseLayer.hpp>
-#include <Geode/modify/PlayLayer.hpp>
-#include <Geode/modify/PlayerObject.hpp>
-#include <Geode/modify/LevelInfoLayer.hpp>
-#include <Geode/modify/EditLevelLayer.hpp>
-#include <Geode/modify/GameManager.hpp>
-#include <ctime>
+#include <Geode/ui/Popup.hpp>
+#include <Geode/ui/ScrollLayer.hpp>
 
-void toggleM7Menu() {
-    if (auto existing = CCScene::get()->getChildByID("m7-popup"_spr)) {
-        existing->removeFromParentAndCleanup(true);
-    } else {
-        auto pop = M7MenuPopup::create();
-        if (pop) {
-            pop->setID("m7-popup"_spr);
-            pop->show();
+struct CurrencyRow {
+    std::string name;
+    std::string statId;
+    ccColor3B color;
+};
+
+class M7MenuPopup : public geode::Popup {
+protected:
+    int m_tab = 0; // 0=Gameplay, 1=Visual, 2=Creator, 3=Labels, 4=Orbs/Moons
+    ScrollLayer* m_scroll = nullptr;
+    std::vector<CCScale9Sprite*> m_tabBgs;
+
+    void rebuildList() {
+        if (!m_scroll) return;
+        auto content = m_scroll->m_contentLayer;
+        content->removeAllChildren();
+
+        for (int i = 0; i < 5; i++) {
+            if (i == 4) {
+                m_tabBgs[i]->setColor(m_tab == 4 ? ccc3(255, 210, 30) : ccc3(180, 140, 20));
+                m_tabBgs[i]->setOpacity(m_tab == 4 ? 230 : 150);
+            } else {
+                m_tabBgs[i]->setColor(m_tab == i ? ccc3(130, 70, 255) : ccc3(30, 30, 40));
+                m_tabBgs[i]->setOpacity(m_tab == i ? 220 : 150);
+            }
         }
+
+        auto menu = CCMenu::create();
+        menu->setPosition({0.f, 0.f});
+        content->addChild(menu);
+
+        // ABA 5: ORBS, DIAMONDS, MOONS, MORE... (AMARELA)
+        if (m_tab == 4) {
+            static const std::vector<CurrencyRow> rows = {
+                {"Mana Orbs", "14", {0, 235, 255}},
+                {"Diamonds", "13", {120, 245, 255}},
+                {"Moons", "28", {150, 190, 255}},
+                {"Stars", "6", {255, 230, 60}},
+                {"User Coins", "12", {225, 225, 225}},
+                {"Secret Coins", "8", {255, 205, 50}},
+                {"Demons", "5", {255, 95, 95}}
+            };
+
+            float rowH = 34.f;
+            float totalH = std::max(m_scroll->getContentSize().height, rows.size() * rowH + 34.f);
+            content->setContentSize({m_scroll->getContentSize().width, totalH});
+            float y = totalH - 16.f;
+
+            auto hdr = CCLabelBMFont::create("Orbs, Diamonds, Moons & Stats:", "goldFont.fnt");
+            hdr->setScale(0.45f);
+            hdr->setColor({255, 235, 70});
+            hdr->setPosition({content->getContentSize().width / 2, y});
+            content->addChild(hdr);
+            y -= 28.f;
+
+            auto gsm = GameStatsManager::sharedState();
+            for (auto const& r : rows) {
+                int curVal = gsm ? gsm->getStat(r.statId.c_str()) : 0;
+                auto lbl = CCLabelBMFont::create(fmt::format("{}: {}", r.name, curVal).c_str(), "bigFont.fnt");
+                lbl->setScale(0.32f);
+                lbl->setColor(r.color);
+                lbl->setAnchorPoint({0.f, 0.5f});
+                lbl->setPosition({8.f, y});
+                content->addChild(lbl);
+
+                int amts[] = {-1000, 1000, 10000, 100000};
+                const char* txts[] = {"-1K", "+1K", "+10K", "+100K"};
+                for (int b = 0; b < 4; b++) {
+                    auto bSpr = ButtonSprite::create(
+                        txts[b], 32, true, "bigFont.fnt",
+                        b == 0 ? "GJ_button_06.png" : "GJ_button_03.png", 18.f, 0.30f
+                    );
+                    auto btn = CCMenuItemSpriteExtra::create(bSpr, this, menu_selector(M7MenuPopup::onCurrency));
+                    btn->setID(r.statId);
+                    btn->setTag(amts[b]);
+                    btn->setPosition({188.f + b * 38.f, y});
+                    menu->addChild(btn);
+                }
+                y -= rowH;
+            }
+            m_scroll->moveToTop();
+            return;
+        }
+
+        // ABAS 0..3
+        auto const& opts = getTabOptions(m_tab);
+        float rowH = 26.f;
+        float extra = (m_tab == 0 || m_tab == 3) ? 32.f : 4.f;
+        float totalH = std::max(m_scroll->getContentSize().height, opts.size() * rowH + extra + 8.f);
+        content->setContentSize({m_scroll->getContentSize().width, totalH});
+        float y = totalH - 16.f;
+
+        if (m_tab == 0) {
+            auto spTitle = CCLabelBMFont::create("Speedhack:", "goldFont.fnt");
+            spTitle->setScale(0.50f);
+            spTitle->setAnchorPoint({0.f, 0.5f});
+            spTitle->setPosition({10.f, y});
+            content->addChild(spTitle);
+
+            auto spSpr = ButtonSprite::create(
+                fmt::format("{:.2f}x", m7Speed()).c_str(), 55, true, "bigFont.fnt", "GJ_button_05.png", 20.f, 0.40f
+            );
+            auto spBtn = CCMenuItemSpriteExtra::create(spSpr, this, menu_selector(M7MenuPopup::onSpeed));
+            spBtn->setPosition({content->getContentSize().width - 42.f, y});
+            menu->addChild(spBtn);
+            y -= 30.f;
+        } else if (m_tab == 3) {
+            const char* posNames[] = {"Top-Left", "Top-Right", "Bot-Left", "Bot-Right"};
+            auto pTitle = CCLabelBMFont::create("Labels Corner:", "goldFont.fnt");
+            pTitle->setScale(0.50f);
+            pTitle->setAnchorPoint({0.f, 0.5f});
+            pTitle->setPosition({10.f, y});
+            content->addChild(pTitle);
+
+            auto pSpr = ButtonSprite::create(
+                posNames[m7LabelPos() % 4], 70, true, "bigFont.fnt", "GJ_button_05.png", 20.f, 0.38f
+            );
+            auto pBtn = CCMenuItemSpriteExtra::create(pSpr, this, menu_selector(M7MenuPopup::onPos));
+            pBtn->setPosition({content->getContentSize().width - 48.f, y});
+            menu->addChild(pBtn);
+            y -= 30.f;
+        }
+
+        for (size_t i = 0; i < opts.size(); i++) {
+            auto const& opt = opts[i];
+            auto lbl = CCLabelBMFont::create(opt.label.c_str(), "bigFont.fnt");
+            lbl->setScale(0.34f);
+            lbl->setAnchorPoint({0.f, 0.5f});
+            lbl->setPosition({10.f, y});
+            content->addChild(lbl);
+
+            auto tog = CCMenuItemToggler::createWithStandardSprites(
+                this, menu_selector(M7MenuPopup::onToggle), 0.58f
+            );
+            tog->setID(opt.id);
+            tog->toggle(m7Get(opt.id, opt.defVal));
+            tog->setPosition({content->getContentSize().width - 22.f, y});
+            menu->addChild(tog);
+            y -= rowH;
+        }
+        m_scroll->moveToTop();
     }
-}
 
-$on_mod(Loaded) {
-    listenForKeybindSettingPresses("open-menu", [](Keybind const& keybind, bool down, bool repeat, double timestamp) {
-        if (down && !repeat) {
-            toggleM7Menu();
-        }
-    });
-}
-
-class $modify(M7MenuLayer, MenuLayer) {
     bool init() {
-        if (!MenuLayer::init()) return false;
-        auto spr = CircleButtonSprite::createWithSpriteFrameName(
-            "GJ_optionsBtn_001.png", 1.f, CircleBaseColor::DarkPurple, CircleBaseSize::Medium
-        );
-        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(M7MenuLayer::onOpenM7));
-        btn->setID("m7-menu-btn"_spr);
-        if (auto menu = this->getChildByID("bottom-menu")) {
-            menu->addChild(btn);
-            menu->updateLayout();
+        if (!Popup::init(455.f, 265.f, "square02_001.png")) return false;
+
+        this->setOpacity(110);
+        if (m_bgSprite) {
+            m_bgSprite->setColor({12, 12, 18});
+            m_bgSprite->setOpacity(165);
         }
-        return true;
-    }
-    void onOpenM7(CCObject*) {
-        toggleM7Menu();
-    }
-};
 
-class $modify(M7PauseLayer, PauseLayer) {
-    void customSetup() {
-        PauseLayer::customSetup();
-        auto spr = CircleButtonSprite::createWithSpriteFrameName(
-            "GJ_optionsBtn_001.png", 1.f, CircleBaseColor::DarkPurple, CircleBaseSize::Small
-        );
-        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(M7PauseLayer::onOpenM7));
-        btn->setID("m7-pause-btn"_spr);
-        if (auto menu = this->getChildByID("left-button-menu")) {
-            menu->addChild(btn);
-            menu->updateLayout();
-        }
-    }
-    void onOpenM7(CCObject*) {
-        toggleM7Menu();
-    }
-};
+        auto sz = m_mainLayer->getContentSize();
 
-class $modify(M7GameManager, GameManager) {
-    bool isIconUnlocked(int id, IconType type) {
-        if (m7Get("crt_icon_hack")) return true;
-        return GameManager::isIconUnlocked(id, type);
-    }
-    bool isColorUnlocked(int id, UnlockType type) {
-        if (m7Get("crt_icon_hack")) return true;
-        return GameManager::isColorUnlocked(id, type);
-    }
-};
+        auto topBar = CCScale9Sprite::create("square02_001.png");
+        topBar->setColor({18, 18, 28});
+        topBar->setOpacity(190);
+        topBar->setContentSize({sz.width - 12.f, 28.f});
+        topBar->setPosition({sz.width / 2, sz.height - 20.f});
+        m_mainLayer->addChild(topBar);
 
-class $modify(M7PlayLayer, PlayLayer) {
-    struct Fields {
-        CCDrawNode* hitboxDraw = nullptr;
-        CCLabelBMFont* hudLabel = nullptr;
-        bool isDead = false;
-        float bestSession = 0.f;
-    };
+        auto title = CCLabelBMFont::create("M7 MOD", "bigFont.fnt");
+        title->setScale(0.45f);
+        title->setColor({180, 130, 255});
+        title->setPosition({sz.width / 2, sz.height - 20.f});
+        m_mainLayer->addChild(title);
 
-    void drawRectBox(CCDrawNode* dn, CCRect const& r, ccColor4F border, bool fill) {
-        CCPoint pts[4] = {
-            {r.getMinX(), r.getMinY()},
-            {r.getMaxX(), r.getMinY()},
-            {r.getMaxX(), r.getMaxY()},
-            {r.getMinX(), r.getMaxY()}
+        auto sideMenu = CCMenu::create();
+        sideMenu->setPosition({0.f, 0.f});
+        m_mainLayer->addChild(sideMenu);
+
+        const char* tabNames[] = {
+            "Gameplay",
+            "Visual",
+            "Creator",
+            "Labels",
+            "Orbs, Moons..."
         };
-        ccColor4F fillCol = fill ? ccc4f(border.r, border.g, border.b, 0.22f) : ccc4f(0, 0, 0, 0);
-        dn->drawPolygon(pts, 4, fillCol, 0.85f, border);
-    }
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+        for (int i = 0; i < 5; i++) {
+            auto tabBg = CCScale9Sprite::create("square02_001.png");
+            tabBg->setContentSize({104.f, 32.f});
+            m_tabBgs.push_back(tabBg);
 
-        g_rt = M7Runtime{};
-        CCDirector::sharedDirector()->getScheduler()->setTimeScale(m7Speed());
+            auto tabLbl = CCLabelBMFont::create(tabNames[i], "bigFont.fnt");
+            tabLbl->setScale(i == 4 ? 0.27f : 0.34f);
+            if (i == 4) tabLbl->setColor({255, 245, 90});
+            tabLbl->setPosition(tabBg->getContentSize() / 2);
+            tabBg->addChild(tabLbl);
 
-        if (m7Get("gp_auto_prac") && !m_isPracticeMode) {
-            this->togglePracticeMode(true);
+            auto btn = CCMenuItemSpriteExtra::create(tabBg, this, menu_selector(M7MenuPopup::onTab));
+            btn->setTag(i);
+            btn->setPosition({60.f, sz.height - 56.f - i * 38.f});
+            sideMenu->addChild(btn);
         }
 
-        auto dn = CCDrawNode::create();
-        dn->setID("m7-hitbox-node"_spr);
-        if (m_objectLayer) m_objectLayer->addChild(dn, 999);
-        m_fields->hitboxDraw = dn;
+        auto listBg = CCScale9Sprite::create("square02_001.png");
+        listBg->setColor({10, 10, 15});
+        listBg->setOpacity(135);
+        listBg->setContentSize({328.f, 212.f});
+        listBg->setPosition({282.f, 118.f});
+        m_mainLayer->addChild(listBg);
 
-        auto hud = CCLabelBMFont::create("", "bigFont.fnt");
-        hud->setScale(0.32f);
-        hud->setOpacity(210);
-        hud->setID("m7-hud-label"_spr);
-        this->addChild(hud, 1000);
-        m_fields->hudLabel = hud;
+        m_scroll = ScrollLayer::create({324.f, 208.f});
+        m_scroll->setPosition({120.f, 14.f});
+        m_mainLayer->addChild(m_scroll);
 
+        rebuildList();
         return true;
     }
 
-    void resetLevel() {
-        PlayLayer::resetLevel();
-        m_fields->isDead = false;
-        g_rt.noclipDeaths = 0;
-        g_rt.clicks = 0;
-        g_rt.trail.clear();
+    void onTab(CCObject* s) { m_tab = s->getTag(); rebuildList(); }
+    void onCurrencyClick(CCObject* s) {
+        auto b = static_cast<CCMenuItemSpriteExtra*>(s);
+        m7AddCurrency(b->getID(), b->getTag());
+        rebuildList();
     }
-
-    void destroyPlayer(PlayerObject* player, GameObject* obj) {
-        if (obj == m_anticheatSpike) {
-            PlayLayer::destroyPlayer(player, obj);
-            return;
-        }
-        if (m7Get("gp_noclip") || m7Get("gp_nospike")) {
-            g_rt.noclipDeaths++;
-            if (m7Get("gp_noclip_death") && m_fields->hitboxDraw) {
-                m_fields->hitboxDraw->drawDot(player->getPosition(), 14.f, ccc4f(1.f, 0.f, 0.f, 0.45f));
-            }
-            return;
-        }
-        m_fields->isDead = true;
-        PlayLayer::destroyPlayer(player, obj);
+    void onToggle(CCObject* s) {
+        auto t = static_cast<CCMenuItemToggler*>(s);
+        m7Set(t->getID(), !t->isToggled());
     }
-
-    void levelComplete() {
-        if (m7Get("gp_safemode", true) && m7HasCheats()) {
-            this->resetLevel();
-            Notification::create("Auto Safe Mode prevented completion!", NotificationIcon::Warning)->show();
-            return;
-        }
-        PlayLayer::levelComplete();
+    void onSpeed(CCObject*) {
+        float list[] = {1.0f, 0.25f, 0.5f, 0.75f, 1.25f, 1.5f, 2.0f, 3.0f};
+        float cur = m7Speed(), next = 1.0f;
+        for (int i = 0; i < 8; i++) if (std::abs(cur - list[i]) < 0.05f) { next = list[(i + 1) % 8]; break; }
+        m7SetSpeed(next);
+        CCDirector::sharedDirector()->getScheduler()->setTimeScale(next);
+        rebuildList();
     }
+    void onPos(CCObject*) { m7SetLabelPos((m7LabelPos() + 1) % 4); rebuildList(); }
 
-    void startMusic() {
-        if (m7Get("gp_practice_music") && m_isPracticeMode) {
-            bool prev = m_isPracticeMode;
-            m_isPracticeMode = false;
-            PlayLayer::startMusic();
-            m_isPracticeMode = prev;
-            return;
-        }
-        PlayLayer::startMusic();
+public:
+    static M7MenuPopup* create() {
+        auto r = new M7MenuPopup();
+        if (r && r->init()) { r->autorelease(); return r; }
+        delete r;
+        return nullptr;
     }
+};
 
-    void shakeCamera(float duration, float strength, float interval) {
-        if (m7Get("vis_noshake")) return;
-        PlayLayer::shakeCamera(duration, strength, interval);
-    }
+// BOTAO FLUTUANTE ESTILO QOLMOD MOBILE (TRANSLUCIDO E ARRASTAVEL!)
+class M7FloatingButton : public CCLayer {
+protected:
+    CircleButtonSprite* m_spr = nullptr;
+    CCPoint m_touchStart;
+    CCPoint m_btnStart;
+    bool m_dragging = false;
 
-    void updateProgressbar() {
-        PlayLayer::updateProgressbar();
-        if (m_progressBar) m_progressBar->setVisible(!m7Get("vis_hideui"));
-        if (m_percentageLabel) m_percentageLabel->setVisible(!m7Get("vis_hidepct"));
-    }
+    bool init() {
+        if (!CCLayer::init()) return false;
+        this->setTouchMode(kCCTouchesOneByOne);
+        this->setTouchEnabled(true);
+        this->setTouchPriority(-500);
 
-    void postUpdate(float dt) {
-        PlayLayer::postUpdate(dt);
-
-        if (m7Get("gp_instantcomplete") && !m_levelEndAnimationStarted) {
-            this->playEndAnimationToPos({0.f, 0.f});
-        }
-
-        g_rt.timeElapsed += dt;
-        g_rt.frames++;
-        g_rt.fpsTimer += dt;
-        if (g_rt.fpsTimer >= 0.5f) {
-            g_rt.fps = g_rt.frames / g_rt.fpsTimer;
-            g_rt.frames = 0;
-            g_rt.fpsTimer = 0.f;
-        }
-
-        float pct = this->getCurrentPercent();
-        if (pct > m_fields->bestSession) m_fields->bestSession = pct;
-
-        // HITBOXES + HITBOX TRAIL
-        if (auto dn = m_fields->hitboxDraw) {
-            dn->clear();
-            bool showHB = m7Get("vis_hitbox") || (m7Get("vis_hitbox_death") && m_fields->isDead);
-            bool showTrail = m7Get("vis_hitbox_trail");
-            bool fill = m7Get("vis_hitbox_fill");
-
-            if (m_player1 && (showHB || showTrail)) {
-                CCRect pRect = m_player1->getObjectRect();
-                if (showTrail) {
-                    g_rt.trail.push_back({pRect, m7Get("gp_noclip")});
-                    if (g_rt.trail.size() > 140) g_rt.trail.erase(g_rt.trail.begin());
-                    for (auto const& pt : g_rt.trail) {
-                        drawRectBox(dn, pt.rect, ccc4f(0.f, 1.f, 0.85f, 0.55f), false);
-                    }
-                }
-                if (showHB && m7Get("vis_hitbox_player", true)) {
-                    drawRectBox(dn, pRect, ccc4f(1.f, 0.15f, 0.15f, 1.f), fill);
-                    CCRect core = {pRect.getMidX() - 3.f, pRect.getMidY() - 3.f, 6.f, 6.f};
-                    drawRectBox(dn, core, ccc4f(0.2f, 0.5f, 1.f, 1.f), true);
-                }
-            }
-
-            if (showHB && m_objects) {
-                CCPoint pPos = m_player1 ? m_player1->getPosition() : CCPoint{0, 0};
-                for (auto* obj : CCArrayExt<GameObject*>(m_objects)) {
-                    if (!obj || std::abs(obj->getPositionX() - pPos.x) > 320.f) continue;
-                    auto type = obj->m_objectType;
-                    if (type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard) {
-                        if (m7Get("vis_hitbox_hazards", true))
-                            drawRectBox(dn, obj->getObjectRect(), ccc4f(1.f, 0.1f, 0.1f, 0.95f), fill);
-                    } else if (type == GameObjectType::Solid || type == GameObjectType::Slope) {
-                        if (m7Get("vis_hitbox_solids", true))
-                            drawRectBox(dn, obj->getObjectRect(), ccc4f(0.15f, 0.55f, 1.f, 0.95f), fill);
-                    } else if (m7Get("vis_hitbox_portals", true)) {
-                        drawRectBox(dn, obj->getObjectRect(), ccc4f(0.15f, 1.f, 0.35f, 0.9f), fill);
-                    }
-                }
-            }
-        }
-
-        // LABELS NA TELA
-        if (auto hud = m_fields->hudLabel) {
-            std::vector<std::string> lines;
-            if (m7Get("lbl_watermark", true)) lines.push_back("M7 Mod v1.0.0");
-            if (m7Get("lbl_fps")) lines.push_back(fmt::format("FPS: {:.0f}", g_rt.fps));
-            if (m7Get("lbl_cps")) lines.push_back(fmt::format("Clicks: {}", g_rt.clicks));
-            if (m7Get("lbl_noclip_acc")) {
-                float acc = g_rt.frames > 0 ? std::max(0.f, 100.f - (g_rt.noclipDeaths * 0.25f)) : 100.f;
-                lines.push_back(fmt::format("Accuracy: {:.2f}%", acc));
-            }
-            if (m7Get("lbl_noclip_deaths")) lines.push_back(fmt::format("Noclip Deaths: {}", g_rt.noclipDeaths));
-            if (m7Get("lbl_attempts")) lines.push_back(fmt::format("Attempt: {}", m_attempts));
-            if (m7Get("lbl_total_att") && m_level) lines.push_back(fmt::format("Total Att: {}", m_level->m_attempts.value()));
-            if (m7Get("lbl_progress")) lines.push_back(fmt::format("Progress: {:.2f}%", pct));
-            if (m7Get("lbl_time")) lines.push_back(fmt::format("Time: {:.1f}s", g_rt.timeElapsed));
-            if (m7Get("lbl_clock")) {
-                std::time_t t = std::time(nullptr);
-                char buf[32];
-                std::strftime(buf, sizeof(buf), "%H:%M:%S", std::localtime(&t));
-lines.push_back(fmt::format("Clock: {}", buf));
-}
-if (m7Get("lbl_speed")) lines.push_back(fmt::format("Speed: {:.2f}x", m7Speed()));
-if (m7Get("lbl_pos_x") && m_player1) lines.push_back(fmt::format("X: {:.1f}", m_player1->getPositionX()));
-if (m7Get("lbl_pos_y") && m_player1) lines.push_back(fmt::format("Y: {:.1f}", m_player1->getPositionY()));
-if (m7Get("lbl_vel_y") && m_player1) lines.push_back(fmt::format("Y-Vel: {:.2f}", m_player1->m_yVelocity));
-if (m7Get("lbl_rot") && m_player1) lines.push_back(fmt::format("Rot: {:.0f}", m_player1->getRotation()));
-if (m7Get("lbl_gamemode") && m_player1) {
-const char* gm = m_player1->m_isShip ? "Ship" : m_player1->m_isBall ? "Ball" :
-m_player1->m_isBird ? "UFO" : m_player1->m_isDart ? "Wave" :
-m_player1->m_isRobot ? "Robot" : m_player1->m_isSpider ? "Spider" :
-m_player1->m_isSwing ? "Swing" : "Cube";
-lines.push_back(fmt::format("Mode: {}", gm));
-}
-if (m7Get("lbl_gravity") && m_player1) lines.push_back(m_player1->m_isUpsideDown ? "Gravity: Inverted" : "Gravity: Normal");
-if (m7Get("lbl_size") && m_player1) lines.push_back(m_player1->m_vehicleSize < 0.8f ? "Size: Mini" : "Size: Normal");
-if (m7Get("lbl_dual")) lines.push_back(m_isDualMode ? "Dual: ON" : "Dual: OFF");
-if (m7Get("lbl_level_name") && m_level) lines.push_back(fmt::format("Level: {}", m_level->m_levelName));
-if (m7Get("lbl_level_id") && m_level) lines.push_back(fmt::format("ID: {}", m_level->m_levelID.value()));
-if (m7Get("lbl_level_author") && m_level) lines.push_back(fmt::format("By: {}", m_level->m_creatorName));
-if (m7Get("lbl_level_stars") && m_level) lines.push_back(fmt::format("Stars: {}", m_level->m_stars.value()));
-if (m7Get("lbl_objects") && m_objects) lines.push_back(fmt::format("Objects: {}", m_objects->count()));
-if (m7Get("lbl_best_run") && m_level) lines.push_back(fmt::format("Best: {}%", m_level->m_normalPercent.value()));
-if (m7Get("lbl_session_best")) lines.push_back(fmt::format("Session Best: {:.1f}%", m_fields->bestSession));
-if (m7Get("lbl_practice")) lines.push_back(m_isPracticeMode ? "Practice Mode" : "Normal Mode");
-if (m7Get("lbl_safemode")) lines.push_back(m7Get("gp_safemode", true) ? "Safe Mode: ON" : "Safe Mode: OFF");
-if (m7Get("lbl_cheats")) lines.push_back(m7HasCheats() ? "Cheats: ACTIVE" : "Cheats: Clean");
-if (m7Get("lbl_ping")) lines.push_back(fmt::format("Frame: {:.2f}ms", dt * 1000.f));
-std::string joined;
-for (size_t i = 0; i < lines.size(); i++) {
-joined += lines[i] + (i + 1 < lines.size() ? "\n" : "");
-}
-hud->setString(joined.c_str());
+        m_spr = CircleButtonSprite::createWithSpriteFrameName("GJ_optionsBtn_001.png", 1.0f, CircleBaseColor::DarkPurple, CircleBaseSize::Small
+);
+m_spr->setCascadeOpacityEnabled(true);
+m_spr->setOpacity(115);
 auto win = CCDirector::sharedDirector()->getWinSize();
-int pos = m7LabelPos();
-if (pos == 0) { hud->setAnchorPoint({0.f, 1.f}); hud->setPosition({8.f, win.height - 8.f}); }
-else if (pos == 1) { hud->setAnchorPoint({1.f, 1.f}); hud->setPosition({win.width - 8.f, win.height - 8.f}); }
-else if (pos == 2) { hud->setAnchorPoint({0.f, 0.f}); hud->setPosition({8.f, 8.f}); }
-else { hud->setAnchorPoint({1.f, 0.f}); hud->setPosition({win.width - 8.f, 8.f}); }
+float savedX = Mod::get()->getSavedValue("float_x", 28.f);
+float savedY = Mod::get()->getSavedValue("float_y", win.height / 2.f);
+m_spr->setPosition({
+std::clamp(savedX, 20.f, win.width - 20.f),
+std::clamp(savedY, 20.f, win.height - 20.f)
+});
+this->addChild(m_spr);
+return true;
+}
+bool ccTouchBegan(CCTouch* touch, CCEvent*) override {
+if (!m_spr || !m_spr->isVisible()) return false;
+CCPoint pos = touch->getLocation();
+if (m_spr->getPosition().getDistance(pos) <= 24.f) {
+m_touchStart = pos;
+m_btnStart = m_spr->getPosition();
+m_dragging = false;
+m_spr->setOpacity(235);
+m_spr->setScale(1.08f);
+return true;
+}
+return false;
+}
+void ccTouchMoved(CCTouch* touch, CCEvent*) override {
+CCPoint pos = touch->getLocation();
+if (!m_dragging && pos.getDistance(m_touchStart) > 6.f) {
+m_dragging = true;
+}
+if (m_dragging) {
+auto win = CCDirector::sharedDirector()->getWinSize();
+CCPoint delta = pos - m_touchStart;
+float nx = std::clamp(m_btnStart.x + delta.x, 20.f, win.width - 20.f);
+float ny = std::clamp(m_btnStart.y + delta.y, 20.f, win.height - 20.f);
+m_spr->setPosition({nx, ny});
 }
 }
-void onQuit() {
-CCDirector::sharedDirector()->getScheduler()->setTimeScale(1.0f);
-PlayLayer::onQuit();
+void ccTouchEnded(CCTouch*, CCEvent*) override {
+m_spr->setOpacity(115);
+m_spr->setScale(1.0f);
+if (m_dragging) {
+Mod::get()->setSavedValue("float_x", m_spr->getPositionX());
+Mod::get()->setSavedValue("float_y", m_spr->getPositionY());
+} else {
+if (auto existing = CCScene::get()->getChildByID("m7-popup"_spr)) {
+existing->removeFromParentAndCleanup(true);
+} else {
+auto pop = M7MenuPopup::create();
+if (pop) {
+pop->setID("m7-popup"_spr);
+pop->show();
 }
-};
-class $modify(M7PlayerObject, PlayerObject) {
-bool pushButton(PlayerButton btn) {
-if (btn == PlayerButton::Jump) g_rt.clicks++;
-return PlayerObject::pushButton(btn);
 }
-void update(float dt) {
-PlayerObject::update(dt);
-if (m7Get("gp_jumphack")) m_isOnGround = true;
-if (m7Get("gp_mini")) this->togglePlayerScale(true, false);
-if (m7Get("gp_giant")) this->togglePlayerScale(false, false);
-if (m7Get("gp_antigrav")) this->flipGravity(true, true);
-if (m7Get("vis_notrail") && m_regularTrail) m_regularTrail->setVisible(false);
-if (m7Get("vis_alwaystrail") && m_regularTrail) m_regularTrail->setVisible(true);
-if (m7Get("vis_hideplayer")) this->setVisible(false);
 }
-};
-class $modify(M7LevelInfoLayer, LevelInfoLayer) {
-bool init(GJGameLevel* level, bool challenge) {
-if (m7Get("crt_copyhack") && level) level->m_password = 1;
-return LevelInfoLayer::init(level, challenge);
+m_dragging = false;
 }
-};
-class $modify(M7EditLevelLayer, EditLevelLayer) {
-bool init(GJGameLevel* level) {
-if (m7Get("crt_verifyhack") && level) level->m_isVerified = true;
-return EditLevelLayer::init(level);
+public:
+static M7FloatingButton* create() {
+auto r = new M7FloatingButton();
+if (r && r->init()) { r->autorelease(); return r; }
+delete r;
+return nullptr;
 }
 };
