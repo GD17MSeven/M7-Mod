@@ -333,13 +333,13 @@ bool isColorUnlocked(int id, UnlockType type) { return m7Get("crt_icon_hack") ? 
 };
 class $modify(M7PlayLayer, PlayLayer) {
 struct Fields { CCDrawNode* hb = nullptr; CCLabelBMFont* hud = nullptr; bool dead = false; float best = 0.f; };
-void box(CCDrawNode* dn, CCRect const& r, ccColor4F col, bool fill) {
-CCPoint p = {{r.getMinX(), r.getMinY()}, {r.getMaxX(), r.getMinY()}, {r.getMaxX(), r.getMaxY()}, {r.getMinX(), r.getMaxY()}};
-dn->drawPolygon(p, 4, fill ? ccc4f(col.r, col.g, col.b, 0.22f) : ccc4f(0, 0, 0, 0), 0.85f, col);
-}
-bool init(GJGameLevel* l, bool rep, bool noObj) {
-if (!PlayLayer::init(l, rep, noObj)) return false;
-g_rt = M7Runtime{};
+    void box(CCDrawNode* dn, CCRect const& r, ccColor4F col, bool fill) {
+        CCPoint p[4] = {{r.getMinX(), r.getMinY()}, {r.getMaxX(), r.getMinY()}, {r.getMaxX(), r.getMaxY()}, {r.getMinX(), r.getMaxY()}};
+        dn->drawPolygon(p, 4, fill ? ccc4f(col.r, col.g, col.b, 0.22f) : ccc4f(0, 0, 0, 0), 0.85f, col);
+    }
+
+    bool init(GJGameLevel* l, bool noObj) {
+        if (!PlayLayer::init(l, noObj)) return false;
 CCDirector::sharedDirector()->getScheduler()->setTimeScale(m7Speed());
 if (m7Get("gp_auto_prac") && !m_isPracticeMode) this->togglePracticeMode(true);
 auto dn = CCDrawNode::create();
