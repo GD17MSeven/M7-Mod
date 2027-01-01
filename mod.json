@@ -1,0 +1,19 @@
+{
+	"geode": "6.2.1",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "gd17mseven.m7-mod",
+	"name": "M7 Mod",
+	"version": "v1.0.0",
+	"developer": "GD17MSeven",
+	"description": "A fast, customizable all-in-one utility and gameplay mod menu for Geometry Dash!",
+	"repository": "https://github.com",
+	"tags": ["enhancement", "interface", "utility"],
+	"dependencies": {
+		"geode.node-ids": ">=v1.25.1"
+	}
+}
