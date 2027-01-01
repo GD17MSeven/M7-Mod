@@ -13,6 +13,14 @@
 	"description": "A fast, customizable all-in-one utility and gameplay mod menu for Geometry Dash!",
 	"repository": "https://github.com",
 	"tags": ["enhancement", "interface", "utility"],
+	"settings": {
+		"open-menu": {
+			"type": "keybind",
+			"name": "Open M7 Menu",
+			"description": "Keybind to open or close the M7 Mod Menu.",
+			"default": ["Tab", "Insert"]
+		}
+	},
 	"dependencies": {
 		"geode.node-ids": ">=v1.25.1"
 	}
