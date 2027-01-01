@@ -239,7 +239,7 @@ auto sz = m_mainLayer->getContentSize();
 auto tabMenu = CCMenu::create();
 tabMenu->setPosition({0.f, 0.f});
 m_mainLayer->addChild(tabMenu);
-const char* tabs[] = {"Gameplay", "Visual", "Creator", "Labels"};
+const char* tabs = {"Gameplay", "Visual", "Creator", "Labels"};
 for (int i = 0; i < 4; i++) {
 auto spr = ButtonSprite::create(tabs[i], 82, true, "goldFont.fnt", "GJ_button_04.png", 22.f, 0.44f);
 m_tabSprs.push_back(spr);
@@ -278,7 +278,7 @@ auto t = static_cast<CCMenuItemToggler*>(s);
 m7Set(t->getID(), !t->isToggled());
 }
 void onCycleSpeed(CCObject*) {
-float list[] = {1.0f, 0.25f, 0.5f, 0.75f, 1.25f, 1.5f, 2.0f, 3.0f};
+float list = {1.0f, 0.25f, 0.5f, 0.75f, 1.25f, 1.5f, 2.0f, 3.0f};
 float cur = m7Speed(), next = 1.0f;
 for (int i = 0; i < 8; i++) if (std::abs(cur - list[i]) < 0.05f) { next = list[(i + 1) % 8]; break; }
 m7SetSpeed(next);
@@ -334,7 +334,7 @@ bool isColorUnlocked(int id, UnlockType type) { return m7Get("crt_icon_hack") ? 
 class $modify(M7PlayLayer, PlayLayer) {
 struct Fields { CCDrawNode* hb = nullptr; CCLabelBMFont* hud = nullptr; bool dead = false; float best = 0.f; };
 void box(CCDrawNode* dn, CCRect const& r, ccColor4F col, bool fill) {
-CCPoint p[4] = {{r.getMinX(), r.getMinY()}, {r.getMaxX(), r.getMinY()}, {r.getMaxX(), r.getMaxY()}, {r.getMinX(), r.getMaxY()}};
+CCPoint p = {{r.getMinX(), r.getMinY()}, {r.getMaxX(), r.getMinY()}, {r.getMaxX(), r.getMaxY()}, {r.getMinX(), r.getMaxY()}};
 dn->drawPolygon(p, 4, fill ? ccc4f(col.r, col.g, col.b, 0.22f) : ccc4f(0, 0, 0, 0), 0.85f, col);
 }
 bool init(GJGameLevel* l, bool rep, bool noObj) {
@@ -413,7 +413,7 @@ box(dn, obj->getObjectRect(), ccc4f(0.15f, 1.f, 0.35f, 0.9f), fill);
 }
 }
 if (auto hud = m_fields->hud) {
-std::vectorstd::string L;
+std::vector<std::string> L;
 if (m7Get("lbl_watermark", true)) L.push_back("M7 Mod v1.0.0");
 if (m7Get("lbl_fps")) L.push_back(fmt::format("FPS: {:.0f}", g_rt.fps));
 if (m7Get("lbl_cps")) L.push_back(fmt::format("Clicks: {}", g_rt.clicks));
