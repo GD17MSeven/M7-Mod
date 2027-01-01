@@ -1,5 +1,6 @@
 #include "M7State.hpp"
 #include "M7Menu.hpp"
+#include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
@@ -9,22 +10,26 @@
 #include <Geode/modify/GameManager.hpp>
 #include <ctime>
 
-$execute {
-    new EventListener<EventFilter<KeyboardInputEvent>>(+[](KeyboardInputEvent* ev) {
-        if (ev->action == KeyboardInputEvent::Action::Press &&
-            (ev->key == KEY_Tab || ev->key == KEY_Insert)) {
-            if (auto existing = CCScene::get()->getChildByID("m7-popup"_spr)) {
-                existing->removeFromParent();
-            } else {
-                auto pop = M7MenuPopup::create();
-                pop->setID("m7-popup"_spr);
-                pop->show();
-            }
-            return ListenerResult::Stop;
+void toggleM7Menu() {
+    if (auto existing = CCScene::get()->getChildByID("m7-popup"_spr)) {
+        existing->removeFromParentAndCleanup(true);
+    } else {
+        auto pop = M7MenuPopup::create();
+        if (pop) {
+            pop->setID("m7-popup"_spr);
+            pop->show();
         }
-        return ListenerResult::Propagate;
+    }
+}
+
+$on_mod(Loaded) {
+    listenForKeybindSettingPresses("open-menu", [](Keybind const& keybind, bool down, bool repeat, double timestamp) {
+        if (down && !repeat) {
+            toggleM7Menu();
+        }
     });
 }
+
 class $modify(M7MenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
@@ -40,9 +45,7 @@ class $modify(M7MenuLayer, MenuLayer) {
         return true;
     }
     void onOpenM7(CCObject*) {
-        auto pop = M7MenuPopup::create();
-        pop->setID("m7-popup"_spr);
-        pop->show();
+        toggleM7Menu();
     }
 };
 
@@ -60,9 +63,7 @@ class $modify(M7PauseLayer, PauseLayer) {
         }
     }
     void onOpenM7(CCObject*) {
-        auto pop = M7MenuPopup::create();
-        pop->setID("m7-popup"_spr);
-        pop->show();
+        toggleM7Menu();
     }
 };
 
@@ -73,6 +74,9 @@ class $modify(M7GameManager, GameManager) {
     }
     bool isColorUnlocked(int id, UnlockType type) {
         if (m7Get("crt_icon_hack")) return true;
+        return GameManager::isColorUnlocked(id, type);
+    }
+};
         return GameManager::isColorUnlocked(id, type);
     }
 };
