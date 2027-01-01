@@ -7,23 +7,24 @@
 #include <Geode/modify/LevelInfoLayer.hpp>
 #include <Geode/modify/EditLevelLayer.hpp>
 #include <Geode/modify/GameManager.hpp>
-#include <Geode/modify/CCKeyboardDispatcher.hpp>
 #include <ctime>
 
-class $modify(M7KeyHook, CCKeyboardDispatcher) {
-    bool dispatchKeyboardMSG(enumKeyCodes key, bool down, bool repeat, double timestamp) {
-        if (down && !repeat && key == enumKeyCodes::KEY_Tab) {
-            if (!CCScene::get()->getChildByID("m7-popup"_spr)) {
+$execute {
+    new EventListener<EventFilter<KeyboardInputEvent>>(+[](KeyboardInputEvent* ev) {
+        if (ev->action == KeyboardInputEvent::Action::Press &&
+            (ev->key == KEY_Tab || ev->key == KEY_Insert)) {
+            if (auto existing = CCScene::get()->getChildByID("m7-popup"_spr)) {
+                existing->removeFromParent();
+            } else {
                 auto pop = M7MenuPopup::create();
                 pop->setID("m7-popup"_spr);
                 pop->show();
-                return true;
             }
+            return ListenerResult::Stop;
         }
-        return CCKeyboardDispatcher::dispatchKeyboardMSG(key, down, repeat, timestamp);
-    }
-};
-
+        return ListenerResult::Propagate;
+    });
+}
 class $modify(M7MenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
